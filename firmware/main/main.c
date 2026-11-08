@@ -306,11 +306,11 @@ static void wifi_event_handler(void* arg, esp_event_base_t event_base,
     (void)arg;
     (void)event_data;
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
-        ESP_LOGI(TAG, "Wi-Fi started, connecting to provisioned network...");
-        esp_wifi_connect();
+        ESP_LOGI(TAG, "Wi-Fi STA started.");
     } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        wifi_event_sta_disconnected_t* disconn = (wifi_event_sta_disconnected_t*) event_data;
         s_wifi_connected = false;
-        ESP_LOGW(TAG, "Wi-Fi disconnected, reconnecting in 2s...");
+        ESP_LOGW(TAG, "Wi-Fi disconnected (reason=%d), reconnecting in 2s...", disconn ? disconn->reason : -1);
         vTaskDelay(pdMS_TO_TICKS(2000));
         esp_wifi_connect();
     } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
@@ -375,16 +375,43 @@ static void wifi_init_sta(void) {
                                                         NULL,
                                                         NULL));
 
-    wifi_config_t wifi_config = {0};
+    wifi_config_t wifi_config = {
+        .sta = {
+            .threshold.authmode = WIFI_AUTH_WPA2_PSK,
+            .sae_pwe_h2e = WPA3_SAE_PWE_BOTH,
+            .pmf_cfg = {
+                .capable = true,
+                .required = false,
+            },
+            .scan_method = WIFI_ALL_CHANNEL_SCAN,
+            .sort_method = WIFI_CONNECT_AP_BY_SIGNAL,
+        },
+    };
     memcpy(wifi_config.sta.ssid, s_device_config.wifi_ssid, strlen(s_device_config.wifi_ssid));
     memcpy(wifi_config.sta.password, s_device_config.wifi_password, strlen(s_device_config.wifi_password));
-    wifi_config.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;
 
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
     ESP_ERROR_CHECK(esp_wifi_start());
     ESP_LOGI(TAG, "Wi-Fi STA mode initialized.");
+
+    // 扫描周围 AP 诊断网络与加密属性
+    ESP_LOGI(TAG, "Scanning Wi-Fi channels for AP diagnostics...");
+    wifi_scan_config_t scan_cfg = {0};
+    esp_wifi_scan_start(&scan_cfg, true);
+    uint16_t ap_count = 15;
+    wifi_ap_record_t ap_records[15];
+    esp_wifi_scan_get_ap_records(&ap_count, ap_records);
+    for (int i = 0; i < ap_count; i++) {
+        ESP_LOGI(TAG, "[AP SCAN] SSID='%s' BSSID=%02x:%02x:%02x:%02x:%02x:%02x Chan=%d RSSI=%d Auth=%d PairCipher=%d",
+                 ap_records[i].ssid,
+                 ap_records[i].bssid[0], ap_records[i].bssid[1], ap_records[i].bssid[2],
+                 ap_records[i].bssid[3], ap_records[i].bssid[4], ap_records[i].bssid[5],
+                 ap_records[i].primary, ap_records[i].rssi, ap_records[i].authmode, ap_records[i].pairwise_cipher);
+    }
+    ESP_LOGI(TAG, "Connecting to provisioned network: SSID='%s'...", s_device_config.wifi_ssid);
+    ESP_ERROR_CHECK(esp_wifi_connect());
 }
 
 static void mqtt_event_handler(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data) {
