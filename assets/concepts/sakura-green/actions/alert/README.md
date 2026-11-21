@@ -1,12 +1,18 @@
-# Alert animation v1
+# Alert animation v2
 
 - Status: draft; visual approval is pending.
-- Runtime sprite sheet: `alert.png` (four 67x120 RGBA frames, horizontal order).
-- Individual frames: `alert_1.png` through `alert_4.png` (67x120 RGBA).
-- Entry animation: `alert-entry-v1.gif` (first two poses, 1 second, plays once).
-- Observation animation: `alert-animation-v1.gif` (hold and side glances, 2 seconds, loops).
-- Selected source: `alert-grid-candidate-v1.png` (2x2 transparent pose sheet).
-- Pose order: raise head, hold alert, glance left, glance right. Play the entry once, then loop the observation animation.
-- Previews and contact sheets are under `.local/alert-preview-v1/`.
+- Editable LibreSprite source: `alert-animation-v2.ase`.
+- Runtime sprite sheet: `alert-v2.png` (four 67x120 RGBA frames, horizontal order).
+- Individual frames: `alert-v2-01.png` through `alert-v2-04.png`.
+- Entry preview: `alert-entry-v2.gif` (idle stance to raised alert pose, 1 second).
+- Observation preview: `alert-observe-v2.gif` (left/right glances, 2-second loop).
+- Timeline: idle, raised alert, glance left, glance right.
+- Frame durations: 500ms, 500ms, 1000ms, 1000ms.
+- Regenerate with `python3 tools/build_alert_animation.py`; LibreSprite must be installed or selected with `LIBRESPRITE`.
 
-The frames retain the Sakura design and place the feet on the same bottom anchor. This is an art candidate only; it does not claim firmware integration, hardware testing, or completion of TASK-026.
+The sequence uses the firmware idle sprite for its first pose and preserves the alert poses' foot anchor. It is an art candidate only; it does not claim firmware integration, hardware testing, or completion of TASK-026.
+
+## History
+
+- v1 remains in the original `alert.png`, individual frames, and GIF previews for comparison.
+- v2 replaces the near-duplicate front-facing entrance frames with a clear idle-to-alert entrance and keeps the observation loop separate.
