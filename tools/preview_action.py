@@ -166,11 +166,12 @@ def composite_character_on_room(room_bg, char_sprite, anchor_x=120, anchor_y=178
 def make_contact_sheet(frames, labels, title="Action Keyframes"):
     """Creates a clean contact sheet with checkerboard alpha and labels."""
     n = len(frames)
-    thumb_w, thumb_h = 67 * 2, 120 * 2  # 2x display
+    thumb_sizes = [(frame.width * 2, frame.height * 2) for frame in frames]
+    max_thumb_h = max(h for _, h in thumb_sizes)
     pad = 16
     header_h = 40
-    sheet_w = pad + n * (thumb_w + pad)
-    sheet_h = header_h + thumb_h + pad * 2 + 20
+    sheet_w = pad + sum(w + pad for w, _ in thumb_sizes)
+    sheet_h = header_h + max_thumb_h + pad * 2 + 20
 
     sheet = Image.new("RGB", (sheet_w, sheet_h), (245, 243, 240))
     draw = ImageDraw.Draw(sheet)
@@ -184,9 +185,9 @@ def make_contact_sheet(frames, labels, title="Action Keyframes"):
     td.rectangle([0, 0, 5, 5], fill=(255, 255, 255))
     td.rectangle([6, 6, 11, 11], fill=(255, 255, 255))
 
-    for i, (frame, label) in enumerate(zip(frames, labels)):
-        x = pad + i * (thumb_w + pad)
-        y = header_h + pad
+    x = pad
+    for frame, label, (thumb_w, thumb_h) in zip(frames, labels, thumb_sizes):
+        y = header_h + pad + (max_thumb_h - thumb_h)
 
         # Draw background checkerboard
         for cy in range(0, thumb_h, 12):
@@ -202,6 +203,7 @@ def make_contact_sheet(frames, labels, title="Action Keyframes"):
 
         # Label below
         draw.text((x + 4, y + thumb_h + 6), label, fill=(100, 70, 80))
+        x += thumb_w + pad
 
     return sheet
 

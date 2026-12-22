@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build alert v2 exports and its editable LibreSprite animation project."""
+"""Build alert v3 exports and its editable LibreSprite animation project."""
 from __future__ import annotations
 
 import os
@@ -14,12 +14,13 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 ACTION_DIR = ROOT / "assets/concepts/sakura-green/actions/alert"
 FRAME_SOURCES = (
-    ROOT / "assets/concepts/sakura-green/idle-demo/idle-open-128-source.png",
+    ROOT / "assets/concepts/sakura-green/actions/meeting/meeting-v2-01.png",
     ACTION_DIR / "alert_1.png",
     ACTION_DIR / "alert_3.png",
     ACTION_DIR / "alert_4.png",
 )
 DURATIONS = (500, 500, 1000, 1000)
+VERSION = "v3"
 
 
 def find_libresprite() -> str:
@@ -58,22 +59,22 @@ def main() -> None:
 
     ACTION_DIR.mkdir(parents=True, exist_ok=True)
     for index, frame in enumerate(frames, start=1):
-        frame.save(ACTION_DIR / f"alert-v2-{index:02}.png")
+        frame.save(ACTION_DIR / f"alert-{VERSION}-{index:02}.png")
 
     sprite_sheet = Image.new("RGBA", (67 * len(frames), 120), (0, 0, 0, 0))
     for index, frame in enumerate(frames):
         sprite_sheet.paste(frame, (67 * index, 0))
-    sprite_sheet.save(ACTION_DIR / "alert-v2.png")
+    sprite_sheet.save(ACTION_DIR / f"alert-{VERSION}.png")
 
     frames[0].save(
-        ACTION_DIR / "alert-entry-v2.gif",
+        ACTION_DIR / f"alert-entry-{VERSION}.gif",
         save_all=True,
         append_images=frames[1:2],
         duration=list(DURATIONS[:2]),
         disposal=2,
     )
     frames[2].save(
-        ACTION_DIR / "alert-observe-v2.gif",
+        ACTION_DIR / f"alert-observe-{VERSION}.gif",
         save_all=True,
         append_images=frames[3:],
         duration=list(DURATIONS[2:]),
@@ -81,10 +82,10 @@ def main() -> None:
         disposal=2,
     )
 
-    ase_path = ACTION_DIR / "alert-animation-v2.ase"
+    ase_path = ACTION_DIR / f"alert-animation-{VERSION}.ase"
     libresprite = find_libresprite()
     subprocess.run(
-        [libresprite, "--batch", str(ACTION_DIR / "alert-v2-01.png"),
+        [libresprite, "--batch", str(ACTION_DIR / f"alert-{VERSION}-01.png"),
          "--save-as", str(ase_path)],
         check=True,
     )
