@@ -21,12 +21,18 @@ SDL_VIDEODRIVER=dummy firmware/sim/desk_sprite_sim --standalone --once --mode co
 
 ## 导出与测试
 
+前置环境：C99 编译器（如 Clang/GCC）、Python 3、Pillow（用于导出 PNG/GIF 预览）；`--sanitize` 需编译器支持 ASan/UBSan。固件体积与静态 RAM 基线需已安装 ESP-IDF 5.1.x。
+
 ```sh
 python3 tools/test_sakura_ui.py --cc cc --sanitize
 ```
 
-此命令使用与设备相同的渲染代码检查额度语义、缓冲区边界、UTF-8 输入，并导出 idle / focus / meeting / night / done / alert / stale / empty / blink / invalid-utf8 十种状态。图中的时钟和额度为固定演示值。
+此命令在同一入口编译并运行：
+- `test_sakura_ui`：与设备相同的 `ui_sakura.c` 渲染器边界、额度语义与 UTF-8 输入回归；
+- `test_alert_scheduler`：告警入队过滤、优先级抢占与队列调度回归；
+- `test_touch_gestures`：触摸防抖、手势判定与动作上报回归；
+- `sakura_export`：导出 idle / focus / meeting / night / done / alert / stale / empty / blink / invalid-utf8 十种状态（时钟和额度为固定演示值）。
 
-输出位于被 Git 忽略的 `firmware/build/sakura-preview/`。默认生成 PPM；当前 Python 环境安装 Pillow 后，还会生成 PNG、720px 最近邻放大图、`states.png` 拼图和眨眼 GIF。`--sanitize` 需要支持 AddressSanitizer/UndefinedBehaviorSanitizer 的编译器。
+输出位于被 Git 忽略的 `firmware/build/sakura-preview/`。默认生成 PPM；当前 Python 环境安装 Pillow 后，还会生成 PNG、720px 最近邻放大图、`states.png` 拼图和眨眼 GIF。
 
-角色与字体来源、重建方式见 [资源说明](../src/ui/assets/README.md)。完整固件编译需另行配置 ESP-IDF；模拟器通过不代表实机显示已验收。本次未烧录设备。
+同配置固件基线见 [baseline.md](../../docs/validation/pet-actions/baseline.md)，动作资源与预算验证见 [TASK-026](../../tasks/026-pet-action-system.md)。角色与字体来源、重建方式见 [资源说明](../src/ui/assets/README.md)。模拟器通过不代表实机显示已验收。

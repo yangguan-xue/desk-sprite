@@ -1,31 +1,68 @@
-"""Build and test the same C renderer used by ESP32 and SDL2; export real pixels.
+"""Build and test the shared C UI, scheduler, touch logic, and export real pixels.
 
 Run in Linux/macOS (or WSL) with a C99 compiler and Pillow:
-  python3 tools/test_sakura_ui.py --cc cc
+  python3 tools/test_sakura_ui.py --cc cc --sanitize
 Outputs are ignored under firmware/build/sakura-preview/.
 """
 import argparse
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 
 ROOT=Path(__file__).resolve().parents[1]
+
+HOST_TESTS=[
+    (
+        'test_sakura_ui',
+        ['firmware/tests/test_sakura_ui.c','firmware/src/ui/ui_sakura.c'],
+        ['-lm'],
+    ),
+    (
+        'test_alert_scheduler',
+        [
+            'firmware/tests/test_alert_scheduler.c',
+            'firmware/src/engine/alert_filter.c',
+            'firmware/src/engine/alert_queue.c',
+        ],
+        [],
+    ),
+    (
+        'test_touch_gestures',
+        [
+            'firmware/tests/test_touch_gestures.c',
+            'firmware/src/hal/touch_button.c',
+            'firmware/src/engine/action_reporter.c',
+            'firmware/src/engine/touch_action.c',
+            'firmware/src/engine/alert_filter.c',
+            'firmware/src/engine/alert_queue.c',
+        ],
+        [],
+    ),
+]
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--cc',default=os.environ.get('CC','cc'));p.add_argument('--sanitize',action='store_true');args=p.parse_args()
     output=ROOT/'firmware/build/sakura-preview';output.mkdir(parents=True,exist_ok=True)
     cc=shlex.split(args.cc)
-    flags=['-Wall','-Wextra','-Werror','-std=c99','-g','-I'+str(ROOT/'firmware/src/include')]
+    if not cc or shutil.which(cc[0]) is None:
+        raise SystemExit(f'Missing C compiler: {args.cc}')
+    flags=[
+        '-Wall','-Wextra','-Werror','-std=c99','-g',
+        '-I'+str(ROOT/'firmware/src/include'),
+        '-I'+str(ROOT/'firmware/tests'),
+    ]
     if args.sanitize:flags+=['-fsanitize=address,undefined','-fno-omit-frame-pointer']
+    for name,sources,extra in HOST_TESTS:
+        subprocess.run(cc+flags+[str(ROOT/s) for s in sources]+extra+['-o',str(output/name)],check=True)
+        subprocess.run([str(output/name)],check=True)
     renderer=str(ROOT/'firmware/src/ui/ui_sakura.c')
-    for source,name in [('firmware/tests/test_sakura_ui.c','test_sakura_ui'),('firmware/sim/sakura_export.c','sakura_export')]:
-        subprocess.run(cc+flags+[str(ROOT/source),renderer,'-lm','-o',str(output/name)],check=True)
-    subprocess.run([str(output/'test_sakura_ui')],check=True)
+    subprocess.run(cc+flags+[str(ROOT/'firmware/sim/sakura_export.c'),renderer,'-lm','-o',str(output/'sakura_export')],check=True)
     states=['idle','focus','meeting','night','done','alert','stale','empty','blink','invalid-utf8']
     for state in states:subprocess.run([str(output/'sakura_export'),state,str(output/f'{state}.ppm')],check=True)
     try:
-        from PIL import Image,ImageDraw,ImageFont
+        from PIL import Image,ImageDraw
     except ImportError:
         print(f'C tests passed; PPMs exported to {output}. Install Pillow for PNG previews.');return
     for state in states:
