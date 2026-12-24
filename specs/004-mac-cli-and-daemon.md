@@ -96,6 +96,10 @@ sequenceDiagram
    - 命令不存在返回 127，无权限返回 126。
 4. **有限超时保护**:
    - 命令结束后发送 HTTP 通知，设置 **3.0 秒硬超时**。失败仅向 `stderr` 打印警告，绝不篡改原命令退出码。
+5. **动作与优先级映射**（交叉引用 [SPEC-011 §3.2](011-pet-action-system.md)）:
+   - 退出码 `0`：`level="medium"`、`mood="cheer"`、`sound="ding"`；
+   - 普通非零退出（含 `126`/`127` 与信号退出）：`level="medium"`、`mood="sigh"`、`sound="sigh"`；不自动升级为 `high`；
+   - 严重告警 `high` 仅由调用方通过 `sprite notify --level high` 显式指定。
 
 ---
 

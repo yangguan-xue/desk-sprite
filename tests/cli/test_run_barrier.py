@@ -136,3 +136,37 @@ def test_non_tty_signal_kills_descendant_process_group():
 
     assert not is_alive, f"Descendant process {descendant_pid} survived SIGTERM to wrapper!"
 
+
+def test_run_notify_action_mapping(monkeypatch):
+    """PA-06: 成功 -> medium/cheer/ding; 普通失败 -> medium/sigh/sigh; 通知异常不覆盖退出码。"""
+    calls = []
+
+    def fake_notify(**kwargs):
+        calls.append(kwargs)
+        return 0
+
+    monkeypatch.setattr("cli.sprite.commands.run.run_notify", fake_notify)
+
+    assert run_wrapper(["true"], notify_enabled=True) == 0
+    assert calls[-1]["level"] == "medium"
+    assert calls[-1]["mood"] == "cheer"
+    assert calls[-1]["sound"] == "ding"
+    assert calls[-1]["timeout"] == 3.0
+
+    assert run_wrapper(["bash", "-c", "exit 7"], notify_enabled=True) == 7
+    assert calls[-1]["level"] == "medium"
+    assert calls[-1]["mood"] == "sigh"
+    assert calls[-1]["sound"] == "sigh"
+    assert calls[-1]["timeout"] == 3.0
+
+    assert run_wrapper(["non_existent_command_xyz_123"], notify_enabled=True) == 127
+    assert calls[-1]["level"] == "medium"
+    assert calls[-1]["mood"] == "sigh"
+    assert calls[-1]["sound"] == "sigh"
+
+    def broken_notify(**kwargs):
+        raise RuntimeError("network down")
+
+    monkeypatch.setattr("cli.sprite.commands.run.run_notify", broken_notify)
+    assert run_wrapper(["bash", "-c", "exit 126"], notify_enabled=True) == 126
+

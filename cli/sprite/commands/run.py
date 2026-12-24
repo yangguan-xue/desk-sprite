@@ -203,8 +203,8 @@ def run_wrapper(
         else:
             title = f"{cmd_name} 异常退出 ({exit_code})"[:24]
             summary = f"耗时 {elapsed_str} · 请检查输出"[:48]
-            level = "high"
-            sound = "alert_beep"
+            level = "medium"
+            sound = "sigh"
             mood = "sigh"
 
         try:
