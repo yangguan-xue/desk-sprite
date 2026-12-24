@@ -25,7 +25,7 @@ UI_TEXT = '''剩余额度我在，慢慢来。你写代码，我陪你。安静�
 在线陪着你连接中离线休息时间专注有个好消息晚安演示过期等待数据额度已用尽确认提醒
 请在客户端确认静音收到新通知做好啦辛苦了构建通过任务完成失败需要处理秒双击长按打开关闭
 测试中文成功警告正在等待网络同步更新额度设备服务本地时间不可用通知详细摘要请查看客户端…□·'''
-ACTION_ORDER = ('idle', 'coding', 'meeting', 'sleep', 'cheer', 'sigh', 'alert')
+ACTION_ORDER = ('idle', 'coding', 'meeting', 'cheer', 'sigh', 'alert', 'sleep')
 VALID_MODES = {'loop', 'entry_hold', 'entry_loop'}
 
 
@@ -184,10 +184,14 @@ def load_and_validate_manifest(manifest_path: Path) -> dict[str, Any]:
         if segments['entry'][1] == 0 and segments['loop'][1] == 0:
             raise ValueError(f'Action {action_name!r} must have non-empty entry or loop frames')
 
+        enum_id = _require_nonneg_int(ac.get('enum_id'), f'{action_name}.enum_id')
+        expected_enum = ACTION_ORDER.index(action_name)
+        if enum_id != expected_enum:
+            raise ValueError(f'{action_name}.enum_id must match sprite_types.h ({expected_enum}), got {enum_id}')
         actions.append({
             'name': action_name,
             'mode': mode,
-            'enum_id': _require_nonneg_int(ac.get('enum_id'), f'{action_name}.enum_id'),
+            'enum_id': enum_id,
             'entry': segments['entry'],
             'loop': segments['loop'],
             'quiet_loop': segments['quiet_loop'],

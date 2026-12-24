@@ -213,7 +213,7 @@
       "notes": "Quiet clasped-hands standing pose, 5.3s blink cycle."
     },
     "sleep": {
-      "enum_id": 3,
+      "enum_id": 6,
       "mode": "loop",
       "entry": [],
       "loop": [
@@ -229,7 +229,7 @@
       "notes": "4s calm seated breathing cycle."
     },
     "cheer": {
-      "enum_id": 4,
+      "enum_id": 3,
       "mode": "entry_hold",
       "entry": [
         { "pose": "cheer_1", "duration_ms": 200 },
@@ -248,7 +248,7 @@
       "notes": "1.5s jump entrance (80x120 frames, no clipping); meeting quiet variant holds smile settle pose."
     },
     "sigh": {
-      "enum_id": 5,
+      "enum_id": 4,
       "mode": "entry_hold",
       "entry": [
         { "pose": "sigh_1", "duration_ms": 500 },
@@ -265,7 +265,7 @@
       "notes": "2s one-shot sigh entrance, settles on final downcast pose."
     },
     "alert": {
-      "enum_id": 6,
+      "enum_id": 5,
       "mode": "entry_loop",
       "entry": [
         { "pose": "meeting_open", "duration_ms": 500 },

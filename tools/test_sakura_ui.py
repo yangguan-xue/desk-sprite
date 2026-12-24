@@ -40,6 +40,14 @@ HOST_TESTS=[
         ],
         [],
     ),
+    (
+        'test_pet_animator',
+        [
+            'firmware/tests/test_pet_animator.c',
+            'firmware/src/engine/pet_animator.c',
+        ],
+        [],
+    ),
 ]
 
 def main():

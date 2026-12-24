@@ -73,7 +73,7 @@ git diff --check
 
 ### PA-01：建立动作验证入口与同配置基线
 
-- [ ] **输入/依赖**：SPEC-011 §5、§7；无前置任务。
+- [x] **输入/依赖**：SPEC-011 §5、§7；无前置任务。（2026-12-22 完成，`4bad870`）
 - **交付物/文件（3）**：扩展 `tools/test_sakura_ui.py` 编译运行现有调度与触摸动作回归；新增 `docs/validation/pet-actions/baseline.md`，在 `firmware/sim/README.md` 记录入口和前置环境。
 - **约束**：保留原有十状态测试；不改变产品行为；构建产物、原始日志存忽略目录。完整固件记录 Git SHA、配置摘要、工具链版本、应用字节数及静态 RAM，后续内存对比采用相同配置；基线报告内附固定字段的 JSON 数据块供预算工具读取。运行期峰值对比由 PA-18 对基线与新应用使用相同统计方法测量。
 - **验收**：原 UI、调度及可用触摸软件测试都能从一个入口执行；缺依赖明确失败；基线数值来自实际命令而非旧报告。
@@ -81,7 +81,7 @@ git diff --check
 
 ### PA-02：定义可校验的动作资源描述与生成结果
 
-- [ ] **输入/依赖**：SPEC-011 §2、§5.2；PA-01。
+- [x] **输入/依赖**：SPEC-011 §2、§5.2；PA-01。（2026-12-22 完成，`6b5ffb5`，并修正 `enum_id` 对齐 `sprite_types.h`）
 - **交付物/文件（5）**：`assets/concepts/sakura-green/actions/manifest.json`、同目录 `README.md`；扩展 `tools/generate_sakura_assets.py`；新增 `tests/tools/test_pet_assets.py`；生成 `firmware/src/ui/assets/sakura_actions.h`。
 - **约束**：先用原始 idle 资源建立可用链路，其余动作明确尚未提供；禁止假帧冒充完成。描述图集切片、锚点、帧时长、入场/循环/收势和安静变体；源 PNG 可位于原目录，以引用复用。
 - **验收**：越界切片、坏索引、零时长、遮罩尺寸错误及超预算均拒绝；生成确定且报告真实二进制字节数，可导出角色接触表；设备端无 PNG/JSON 解码。新增 `--actions-output` 指定动作头文件输出路径，便于素材任务在忽略目录验证。
@@ -89,7 +89,7 @@ git diff --check
 
 ### PA-03：实现可确定采样的动作时间线
 
-- [ ] **输入/依赖**：SPEC-011 §2.1、§4、§5.1；PA-02。
+- [x] **输入/依赖**：SPEC-011 §2.1、§4、§5.1；PA-02。（2026-12-24 完成）
 - **交付物/文件（4）**：新增 `firmware/src/include/pet_animator.h`、`firmware/src/engine/pet_animator.c`、`firmware/tests/test_pet_animator.c`；接入 `tools/test_sakura_ui.py`。
 - **约束**：64 位单调毫秒；显式动作身份/开始时刻；采样无副作用，不访问 HAL、不播放声音、不维护通知队列。资源未就绪的动作安全回退 idle。
 - **验收**：同输入同时间得到同帧；一次性入场只播一次并保持收势；125ms 边界、循环边界、长时间跳跃、相同模式重投和资源异常都有测试。
