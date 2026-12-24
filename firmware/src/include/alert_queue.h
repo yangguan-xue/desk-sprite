@@ -9,6 +9,14 @@ extern "C" {
 #endif
 
 #define ALERT_QUEUE_CAPACITY 5
+#define ALERT_DEDUP_CAPACITY 32
+#define ALERT_DEDUP_WINDOW_MS 300000ULL
+
+typedef struct {
+    char event_id[64];
+    uint64_t recorded_at_ms;
+    bool valid;
+} alert_dedup_entry_t;
 
 typedef struct {
     alert_payload_t queue[ALERT_QUEUE_CAPACITY];
@@ -16,11 +24,19 @@ typedef struct {
     bool has_active;
     alert_payload_t active_alert;
     int remaining_sec;
+    alert_dedup_entry_t history[ALERT_DEDUP_CAPACITY];
+    int history_count;
 } alert_scheduler_t;
 
 void alert_scheduler_init(alert_scheduler_t* sched);
 
-// 投递新告警 (结合两阶段过滤与优先级抢占)
+// 投递新告警 (显式单调毫秒时钟, 覆盖当前/等待/历史有界去重)
+int alert_scheduler_push_at(alert_scheduler_t* sched,
+                            const alert_payload_t* alert,
+                            work_mode_t current_mode,
+                            uint64_t mono_now_ms);
+
+// 迁移期兼容入口 (待 PA-14 在两端迁移后移除)
 int alert_scheduler_push(alert_scheduler_t* sched, const alert_payload_t* alert, work_mode_t current_mode);
 
 // 每秒定时时钟驱动

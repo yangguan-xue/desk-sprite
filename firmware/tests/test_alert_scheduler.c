@@ -149,12 +149,63 @@ static void test_egress_recheck_expiration() {
     printf("[PASS] test_egress_recheck_expiration\n");
 }
 
+static void test_bounded_dedup_history() {
+    alert_scheduler_t sched;
+    alert_scheduler_init(&sched);
+
+    alert_payload_t med = {.priority = PRIORITY_MEDIUM, .duration_sec = 8};
+    strncpy(med.event_id, "evt_dup", sizeof(med.event_id));
+    strncpy(med.title, "first", sizeof(med.title));
+
+    /* 1. 活跃项重投（即使改标题）不得替换或重播 */
+    assert(alert_scheduler_push_at(&sched, &med, WORK_MODE_CODING, 1000) == 2);
+    strncpy(med.title, "changed", sizeof(med.title));
+    assert(alert_scheduler_push_at(&sched, &med, WORK_MODE_CODING, 1500) == 0);
+    assert(strcmp(sched.active_alert.title, "first") == 0);
+
+    /* 2. 抢占被挤出的 Medium 进入历史，窗口内重投被拦截 */
+    alert_payload_t high = {.priority = PRIORITY_HIGH, .duration_sec = 0};
+    strncpy(high.event_id, "evt_h_preempt", sizeof(high.event_id));
+    assert(alert_scheduler_push_at(&sched, &high, WORK_MODE_CODING, 2000) == 3);
+    assert(alert_scheduler_push_at(&sched, &med, WORK_MODE_CODING, 2500) == 0);
+
+    /* 3. 过滤丢弃的 sleep medium 同样记入历史 */
+    alert_payload_t dropped = {.priority = PRIORITY_MEDIUM, .duration_sec = 8};
+    strncpy(dropped.event_id, "evt_sleep_drop", sizeof(dropped.event_id));
+    assert(alert_scheduler_push_at(&sched, &dropped, WORK_MODE_SLEEP, 3000) == 0);
+    assert(alert_scheduler_push_at(&sched, &dropped, WORK_MODE_CODING, 3100) == 0);
+    assert(sched.count == 0);
+
+    /* 4. 300s 窗口到期后允许重新投递 */
+    assert(alert_scheduler_push_at(&sched, &dropped, WORK_MODE_CODING, 3000 + ALERT_DEDUP_WINDOW_MS) == 4);
+    assert(sched.count == 1);
+
+    /* 5. 容量上限 32：写入第 33 项后淘汰最老项 */
+    alert_scheduler_init(&sched);
+    for (int i = 0; i < 33; i++) {
+        alert_payload_t item = {.priority = PRIORITY_MEDIUM, .duration_sec = 8};
+        snprintf(item.event_id, sizeof(item.event_id), "hist_%d", i);
+        assert(alert_scheduler_push_at(&sched, &item, WORK_MODE_SLEEP, (uint64_t)(10000 + i)) == 0);
+    }
+    assert(sched.history_count == ALERT_DEDUP_CAPACITY);
+    alert_payload_t oldest = {.priority = PRIORITY_MEDIUM, .duration_sec = 8};
+    strncpy(oldest.event_id, "hist_0", sizeof(oldest.event_id));
+    assert(alert_scheduler_push_at(&sched, &oldest, WORK_MODE_CODING, 11000) == 2);
+
+    alert_payload_t newest = {.priority = PRIORITY_MEDIUM, .duration_sec = 8};
+    strncpy(newest.event_id, "hist_32", sizeof(newest.event_id));
+    assert(alert_scheduler_push_at(&sched, &newest, WORK_MODE_CODING, 11000) == 0);
+
+    printf("[PASS] test_bounded_dedup_history\n");
+}
+
 int main(void) {
     printf("Running test_alert_scheduler...\n");
     test_ingress_filtering();
     test_high_preemption_and_idempotency();
     test_egress_recheck_sleep_clears_queue();
     test_egress_recheck_expiration();
+    test_bounded_dedup_history();
     printf("All test_alert_scheduler tests passed successfully!\n");
     return 0;
 }
