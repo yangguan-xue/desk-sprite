@@ -76,6 +76,34 @@ static void clear_medium_internal(alert_scheduler_t* sched, uint64_t mono_now_ms
     sched->count = write_idx;
 }
 
+static int normalize_duration_sec(int raw_sec) {
+    if (raw_sec <= 0) {
+        return ALERT_DEFAULT_DURATION_SEC;
+    }
+    if (raw_sec < ALERT_MIN_DURATION_SEC) {
+        return ALERT_MIN_DURATION_SEC;
+    }
+    if (raw_sec > ALERT_MAX_DURATION_SEC) {
+        return ALERT_MAX_DURATION_SEC;
+    }
+    return raw_sec;
+}
+
+static void activate_alert(alert_scheduler_t* sched, const alert_payload_t* item, uint64_t mono_now_ms) {
+    sched->has_active = true;
+    sched->active_alert = *item;
+    sched->active_started_ms = mono_now_ms;
+    if (item->priority == PRIORITY_HIGH) {
+        sched->remaining_sec = 0;
+        sched->active_deadline_ms = 0;
+    } else {
+        int dur_sec = normalize_duration_sec(item->duration_sec);
+        sched->active_alert.duration_sec = dur_sec;
+        sched->remaining_sec = dur_sec;
+        sched->active_deadline_ms = mono_now_ms + (uint64_t)dur_sec * 1000ULL;
+    }
+}
+
 void alert_scheduler_init(alert_scheduler_t* sched) {
     if (!sched) return;
     memset(sched, 0, sizeof(alert_scheduler_t));
@@ -109,9 +137,7 @@ int alert_scheduler_push_at(alert_scheduler_t* sched,
 
     // 若当前屏幕空闲，直接弹出
     if (!sched->has_active) {
-        sched->has_active = true;
-        sched->active_alert = item;
-        sched->remaining_sec = item.duration_sec;
+        activate_alert(sched, &item, mono_now_ms);
         return 2; // 立即弹出
     }
 
@@ -120,8 +146,7 @@ int alert_scheduler_push_at(alert_scheduler_t* sched,
         if (item.priority == PRIORITY_HIGH) {
             // 被抢占的 Medium 进入历史，防止 QoS 重投重播
             dedup_record(sched, sched->active_alert.event_id, mono_now_ms);
-            sched->active_alert = item;
-            sched->remaining_sec = item.duration_sec;
+            activate_alert(sched, &item, mono_now_ms);
             return 3; // 抢占
         } else {
             // 新到达的 Medium 进入排队队列
@@ -143,8 +168,7 @@ int alert_scheduler_push_at(alert_scheduler_t* sched,
         if (item.priority == PRIORITY_HIGH) {
             // 不同 event_id 替换展示并重置，原 High 记入历史
             dedup_record(sched, sched->active_alert.event_id, mono_now_ms);
-            sched->active_alert = item;
-            sched->remaining_sec = item.duration_sec;
+            activate_alert(sched, &item, mono_now_ms);
             return 5; // 替换
         } else {
             // 新到达的 Medium 进入排队
@@ -180,6 +204,8 @@ static bool dismiss_internal(alert_scheduler_t* sched,
     sched->has_active = false;
     memset(&sched->active_alert, 0, sizeof(alert_payload_t));
     sched->remaining_sec = 0;
+    sched->active_started_ms = 0;
+    sched->active_deadline_ms = 0;
 
     while (sched->count > 0) {
         // 出队队首元素
@@ -201,9 +227,7 @@ static bool dismiss_internal(alert_scheduler_t* sched,
         }
 
         if (valid) {
-            sched->has_active = true;
-            sched->active_alert = next;
-            sched->remaining_sec = next.duration_sec;
+            activate_alert(sched, &next, mono_now_ms);
             return true;
         }
         if (record_history) {
@@ -212,6 +236,48 @@ static bool dismiss_internal(alert_scheduler_t* sched,
     }
 
     return false;
+}
+
+bool alert_scheduler_dismiss_at(alert_scheduler_t* sched,
+                                long long unix_now,
+                                uint64_t mono_now_ms,
+                                work_mode_t current_mode) {
+    return dismiss_internal(sched, unix_now, current_mode, mono_now_ms, true);
+}
+
+void alert_scheduler_tick_at(alert_scheduler_t* sched,
+                             long long unix_now,
+                             uint64_t mono_now_ms,
+                             work_mode_t current_mode) {
+    if (!sched || !sched->has_active) return;
+
+    // High 告警绝不受单调超时或墙上时钟跳变影响，必须手动确认
+    if (sched->active_alert.priority == PRIORITY_HIGH) {
+        return;
+    }
+
+    sched->remaining_sec = alert_scheduler_get_remaining_sec_at(sched, mono_now_ms);
+    if (sched->active_deadline_ms > 0 && mono_now_ms >= sched->active_deadline_ms) {
+        dismiss_internal(sched, unix_now, current_mode, mono_now_ms, true);
+    }
+}
+
+int alert_scheduler_get_remaining_sec_at(const alert_scheduler_t* sched, uint64_t mono_now_ms) {
+    if (!sched || !sched->has_active || sched->active_alert.priority == PRIORITY_HIGH) {
+        return 0;
+    }
+    if (sched->active_deadline_ms == 0 || mono_now_ms >= sched->active_deadline_ms) {
+        return 0;
+    }
+    uint64_t remain_ms = sched->active_deadline_ms - mono_now_ms;
+    return (int)((remain_ms + 999ULL) / 1000ULL);
+}
+
+uint64_t alert_scheduler_get_active_started_ms(const alert_scheduler_t* sched) {
+    if (!sched || !sched->has_active) {
+        return 0;
+    }
+    return sched->active_started_ms;
 }
 
 bool alert_scheduler_dismiss(alert_scheduler_t* sched, long long now, work_mode_t current_mode) {

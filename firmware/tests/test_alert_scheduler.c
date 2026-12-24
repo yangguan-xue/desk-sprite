@@ -199,6 +199,56 @@ static void test_bounded_dedup_history() {
     printf("[PASS] test_bounded_dedup_history\n");
 }
 
+static void test_monotonic_lifetime_and_sntp_jump() {
+    alert_scheduler_t sched;
+    alert_scheduler_init(&sched);
+
+    /* 1. 同一秒内开始展示，入场动作结束 (1.5s) 但通知 (8s) 未到期绝不提前关闭 */
+    alert_payload_t med = {.priority = PRIORITY_MEDIUM, .duration_sec = 0, .expire_at = 2000};
+    strncpy(med.event_id, "evt_mono_1", sizeof(med.event_id));
+    assert(alert_scheduler_push_at(&sched, &med, WORK_MODE_CODING, 1200) == 2);
+    assert(alert_scheduler_get_active_started_ms(&sched) == 1200);
+    assert(alert_scheduler_get_remaining_sec_at(&sched, 1900) == 8);
+    alert_scheduler_tick_at(&sched, 1000, 2700, WORK_MODE_CODING);
+    assert(sched.has_active && strcmp(sched.active_alert.event_id, "evt_mono_1") == 0);
+
+    /* 2. SNTP 大幅向前/向后跳时不影响当前展示的剩余单调时间 */
+    alert_scheduler_tick_at(&sched, 9999999, 5200, WORK_MODE_CODING);
+    assert(sched.has_active && alert_scheduler_get_remaining_sec_at(&sched, 5200) == 4);
+    alert_scheduler_tick_at(&sched, 10, 8199, WORK_MODE_CODING);
+    assert(sched.has_active && alert_scheduler_get_remaining_sec_at(&sched, 8199) == 2);
+    alert_scheduler_tick_at(&sched, 10, 8200, WORK_MODE_CODING);
+    assert(sched.has_active && alert_scheduler_get_remaining_sec_at(&sched, 8200) == 1);
+
+    /* 3. 排队第二条，跨多秒停顿后直接超时并从此刻开始计第二条寿命 */
+    alert_payload_t med2 = {.priority = PRIORITY_MEDIUM, .duration_sec = 3, .expire_at = 5000};
+    strncpy(med2.event_id, "evt_mono_2", sizeof(med2.event_id));
+    assert(alert_scheduler_push_at(&sched, &med2, WORK_MODE_CODING, 3000) == 4);
+
+    /* 停顿到 20000ms (> 9200ms 截止时间)，直接超时并激活 med2 */
+    alert_scheduler_tick_at(&sched, 1500, 20000, WORK_MODE_CODING);
+    assert(sched.has_active && strcmp(sched.active_alert.event_id, "evt_mono_2") == 0);
+    assert(alert_scheduler_get_active_started_ms(&sched) == 20000);
+    assert(alert_scheduler_get_remaining_sec_at(&sched, 20000) == 3);
+
+    /* 4. 时长边界钳制: 90s -> 60s */
+    alert_payload_t med_long = {.priority = PRIORITY_MEDIUM, .duration_sec = 90};
+    strncpy(med_long.event_id, "evt_mono_long", sizeof(med_long.event_id));
+    assert(alert_scheduler_dismiss_at(&sched, 1500, 21000, WORK_MODE_CODING) == false);
+    assert(alert_scheduler_push_at(&sched, &med_long, WORK_MODE_CODING, 22000) == 2);
+    assert(alert_scheduler_get_remaining_sec_at(&sched, 22000) == 60);
+
+    /* 5. High 永不自动关闭，不受长时间推进或 SNTP 跳变影响 */
+    alert_payload_t high = {.priority = PRIORITY_HIGH, .duration_sec = 5, .expire_at = 100};
+    strncpy(high.event_id, "evt_mono_high", sizeof(high.event_id));
+    assert(alert_scheduler_push_at(&sched, &high, WORK_MODE_CODING, 23000) == 3);
+    alert_scheduler_tick_at(&sched, 99999999, 23000 + 3600000ULL, WORK_MODE_CODING);
+    assert(sched.has_active && strcmp(sched.active_alert.event_id, "evt_mono_high") == 0);
+    assert(alert_scheduler_get_remaining_sec_at(&sched, 5000000ULL) == 0);
+
+    printf("[PASS] test_monotonic_lifetime_and_sntp_jump\n");
+}
+
 int main(void) {
     printf("Running test_alert_scheduler...\n");
     test_ingress_filtering();
@@ -206,6 +256,7 @@ int main(void) {
     test_egress_recheck_sleep_clears_queue();
     test_egress_recheck_expiration();
     test_bounded_dedup_history();
+    test_monotonic_lifetime_and_sntp_jump();
     printf("All test_alert_scheduler tests passed successfully!\n");
     return 0;
 }
